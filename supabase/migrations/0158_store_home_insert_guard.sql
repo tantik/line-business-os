@@ -186,6 +186,11 @@ begin
   if core.current_user_id() is null then
     return new;  -- service role / scheduled jobs: no end-user boundary to apply
   end if;
+  if new.location_id is null
+     and new.employee_id is not distinct from old.employee_id
+     and new.tenant_id is not distinct from old.tenant_id then
+    return new;  -- ON DELETE SET NULL of a deleted store (shift_requests): detaching moves the row nowhere
+  end if;
   if new.tenant_id is distinct from old.tenant_id then
     raise exception 'tenant_change_not_allowed' using errcode = '42501';
   end if;
