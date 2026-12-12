@@ -105,6 +105,9 @@ export async function acceptEmployeeInvitation(
   // for a store 店長, /staff for staff) -- not on the previously active
   // tenant's page, where the person may have no access (L5 live check
   // 2026-12-12). Same pattern as the Owner invitation (`landingFor`).
+  // Do not read the page context (`loadPageContext`, cached per request)
+  // before the accept above: the re-check below would then see the
+  // pre-accept memberships and silently fall back to /dashboard.
   revalidatePath('/', 'layout');
   let destination: string = DASHBOARD_PATH;
   const context = await getActiveTenantContext({ tenantId: accepted.data.tenantId });
