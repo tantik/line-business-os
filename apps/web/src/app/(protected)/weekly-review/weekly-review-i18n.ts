@@ -82,6 +82,8 @@ interface WeeklyReviewDict {
   scopeThisStore: string;
   scopeAllStores: string;
   allStoresNote: string;
+  allStoresNoteOne: string;
+  retry: string;
   sectionByStore: string;
   byStoreStaff: string;
   byStoreStaffValue: string;
@@ -171,10 +173,12 @@ const dictionary: Record<Lang, WeeklyReviewDict> = {
     scopeThisStore: 'This store',
     scopeAllStores: 'All stores',
     allStoresNote: 'Totals of {count} stores. To act on an item, switch to that store.',
+    allStoresNoteOne: 'Total of 1 store. To act on an item, switch to that store.',
+    retry: 'Try again',
     sectionByStore: 'By store',
     byStoreStaff: 'Active staff',
     byStoreStaffValue: '{count}',
-    byStoreUnknown: '—',
+    byStoreUnknown: 'Unknown',
 
     categoryEquipment: 'Equipment',
     categoryInventory: 'Inventory',
@@ -258,10 +262,12 @@ const dictionary: Record<Lang, WeeklyReviewDict> = {
     scopeThisStore: 'この店舗',
     scopeAllStores: '全店舗',
     allStoresNote: '{count}店舗の合計です。対応するときは、その店舗に切り替えてください。',
+    allStoresNoteOne: '1店舗の合計です。対応するときは、その店舗に切り替えてください。',
+    retry: '再読み込み',
     sectionByStore: '店舗別',
     byStoreStaff: '在籍スタッフ',
     byStoreStaffValue: '{count}人',
-    byStoreUnknown: '—',
+    byStoreUnknown: '不明',
 
     categoryEquipment: '設備',
     categoryInventory: '在庫',

@@ -7,7 +7,7 @@ import { totalStoreChoices, type MyLocation } from '@/lib/tenant/active-location
 import { getWeekPeriod } from '@/lib/workforce/period';
 import { addIsoDays, localDateTimeToUtcIso } from '@/lib/workforce/timezone';
 import type { TenantAccessResult } from '@/lib/tenant/types';
-import { hasWeeklyReviewAccess } from './access';
+import { WEEKLY_REVIEW_PERMISSION, hasWeeklyReviewAccess } from './access';
 import { getWeeklyReviewSummary, sumWeeklyReviewSummaries, type WeeklyReviewSummary } from './weekly-review';
 
 /**
@@ -141,6 +141,23 @@ export async function getWeeklyReviewAction(
   };
 }
 
+/** `core.weekly_review.view` at one store: `true` / `false`, or `null` when the check itself failed. */
+async function checkWeeklyReviewPermission(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  tenantId: string,
+  locationId: string,
+): Promise<boolean | null> {
+  try {
+    const { data, error } = await supabase
+      .schema('api')
+      .rpc('has_permission', { p_tenant_id: tenantId, p_permission: WEEKLY_REVIEW_PERMISSION, p_location_id: locationId });
+    if (error || typeof data !== 'boolean') return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 /** Active staff per store in ONE directory read (no PII; RLS decides which rows the caller sees). */
 async function countActiveStaffByStore(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -187,8 +204,10 @@ export async function getWeeklyReviewAllStoresAction(
   if (active.status !== 'success') return active;
   const candidates = totalStoreChoices(active.data.choices);
 
-  const allowed = await Promise.all(candidates.map((l) => hasWeeklyReviewAccess(supabase, tenantId, l.locationId)));
-  const stores = candidates.filter((_, i) => allowed[i]);
+  // three-way: a failed check fails the total (never a silently smaller sum); only a real "no" leaves a store out
+  const allowed = await Promise.all(candidates.map((l) => checkWeeklyReviewPermission(supabase, tenantId, l.locationId)));
+  if (allowed.some((a) => a === null)) return { status: 'unexpected_error', message: 'Unable to check access right now.' };
+  const stores = candidates.filter((_, i) => allowed[i] === true);
   if (stores.length === 0) return { status: 'unauthorized', message: 'Not permitted to view the Weekly Review.' };
 
   const weekOffset = clampWeekOffset(weekOffsetRaw);
@@ -210,7 +229,8 @@ export async function getWeeklyReviewAllStoresAction(
     perStore.push({
       locationId: store.locationId,
       locationName: store.locationName,
-      staffCount: staffCounts ? (staffCounts.get(store.locationId) ?? 0) : null,
+      // workforce module off -> the directory is empty by design, so "unknown", never a false 0
+      staffCount: staffCounts && read.summary.data.workforce !== null ? (staffCounts.get(store.locationId) ?? 0) : null,
       summary: read.summary.data,
     });
   }

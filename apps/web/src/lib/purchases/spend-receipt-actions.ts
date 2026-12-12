@@ -102,6 +102,23 @@ async function canManageReceipts(supabase: Awaited<ReturnType<typeof createClien
   return !error && data === true;
 }
 
+/** Like `canManageReceipts`, but `null` when the check itself failed (all-stores totals must not drop a store on an error). */
+async function checkReceiptManagePermission(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  tenantId: string,
+  locationId: string,
+): Promise<boolean | null> {
+  try {
+    const { data, error } = await supabase
+      .schema('api')
+      .rpc('has_permission', { p_tenant_id: tenantId, p_permission: RECEIPT_MANAGE_PERMISSION, p_location_id: locationId });
+    if (error || typeof data !== 'boolean') return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * `scope = 'tab'`: everything the 「レシート」 tab shows. `scope = 'prompt'` (after each
  * 購入済み/入荷): settings + today's candidates only -- no month list, no signed photo URLs,
@@ -224,8 +241,10 @@ export async function loadSpendAllStoresAction(monthRaw: string | null): Promise
   const active = await requireActiveLocation(tenantId, tenantContext.data.activeTenant.locationId);
   if (active.status !== 'success') return active;
   const candidates = totalStoreChoices(active.data.choices);
-  const allowed = await Promise.all(candidates.map((l) => canManageReceipts(supabase, tenantId, l.locationId)));
-  const stores = candidates.filter((_, i) => allowed[i]);
+  // three-way: a failed check fails the total (never a silently smaller sum); only a real "no" leaves a store out
+  const allowed = await Promise.all(candidates.map((l) => checkReceiptManagePermission(supabase, tenantId, l.locationId)));
+  if (allowed.some((a) => a === null)) return { status: 'unexpected_error', message: 'Unable to check access right now.' };
+  const stores = candidates.filter((_, i) => allowed[i] === true);
   if (stores.length === 0) return { status: 'unauthorized', message: 'Not permitted to view receipts of all stores.' };
 
   const mainZone = stores[0]?.timezone ?? '';

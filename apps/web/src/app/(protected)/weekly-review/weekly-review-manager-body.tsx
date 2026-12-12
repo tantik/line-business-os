@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import type { ReactNode } from 'react';
 import type { Lang } from '@/lib/demo/cafe/i18n';
 import { getWeeklyReviewAction, getWeeklyReviewAllStoresAction } from '@/lib/weekly-review/weekly-review-actions';
@@ -97,17 +97,22 @@ export function WeeklyReviewManagerBody({
   const [allWeek, setAllWeek] = useState<{ key: string; data: WeeklyReviewAllStoresWeek } | null>(null);
   const [allStoresAvailable, setAllStoresAvailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const [isPending, startTransition] = useTransition();
+  // only the latest request may write state: a slow answer of a previous scope / week is dropped
+  const requestRef = useRef(0);
 
   const storeKey = `${locationId}|${weekOffset}`;
   const allKey = `all|${weekOffset}`;
 
   useEffect(() => {
     if (!open) return;
+    const requestId = ++requestRef.current;
     setError(null);
     startTransition(async () => {
       if (scope === 'all') {
         const result = await getWeeklyReviewAllStoresAction(weekOffset);
+        if (requestId !== requestRef.current) return;
         if (result.status === 'success') setAllWeek({ key: allKey, data: result.data });
         else setError(t('unavailable'));
         return;
@@ -116,6 +121,7 @@ export function WeeklyReviewManagerBody({
       // `prefetchWeeklyReview`) when one is still in flight; otherwise a
       // plain fresh fetch, same as before.
       const result = await (consumeWeeklyReviewPrefetch(locationId, weekOffset) ?? getWeeklyReviewAction(locationId, weekOffset));
+      if (requestId !== requestRef.current) return;
       if (result.status === 'success') {
         setStoreWeek({ key: storeKey, data: result.data });
         setAllStoresAvailable(result.data.allStoresAvailable);
@@ -123,7 +129,7 @@ export function WeeklyReviewManagerBody({
         setError(t('unavailable'));
       }
     });
-  }, [open, weekOffset, scope, locationId]);
+  }, [open, weekOffset, scope, locationId, retryKey]);
 
   if (!open) return null;
 
@@ -168,15 +174,27 @@ export function WeeklyReviewManagerBody({
         ) : null}
       </div>
 
-      {scope === 'all' && allData ? <MetadataText>{t('allStoresNote').replace('{count}', String(allData.stores.length))}</MetadataText> : null}
+      {scope === 'all' && allData ? (
+        <MetadataText>
+          {t(allData.stores.length === 1 ? 'allStoresNoteOne' : 'allStoresNote').replace('{count}', String(allData.stores.length))}
+        </MetadataText>
+      ) : null}
 
       {error ? (
-        <InlineAlert tone="critical">{error}</InlineAlert>
+        <InlineAlert
+          tone="critical"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => setRetryKey((k) => k + 1)}>
+              {t('retry')}
+            </Button>
+          }
+        >
+          {error}
+        </InlineAlert>
       ) : !summary ? (
         <SkeletonLines lines={4} label={t('popupTitle')} />
       ) : (
         <div className="flex flex-col gap-4">
-          {scope === 'all' && allData ? <ByStoreSection t={t} stores={allData.stores} /> : null}
           {isQuiet(summary) ? (
             <EmptyState title={t('quietWeekTitle')} description={t('quietWeekDescription')} />
           ) : (
@@ -199,6 +217,7 @@ export function WeeklyReviewManagerBody({
               />
             </>
           )}
+          {scope === 'all' && allData ? <ByStoreSection t={t} stores={allData.stores} /> : null}
         </div>
       )}
     </div>
@@ -216,7 +235,9 @@ function ByStoreSection({ t, stores }: { t: TFn; stores: WeeklyReviewStoreTotal[
           const purchasing = store.summary.purchasing;
           return (
             <div key={store.locationId} className="flex min-w-0 flex-col gap-1.5">
-              <h4 className="m-0 truncate text-sm font-semibold text-text-primary">{store.locationName}</h4>
+              <h4 className="m-0 truncate text-sm font-semibold text-text-primary" title={store.locationName}>
+                {store.locationName}
+              </h4>
               <MetricRow
                 label={t('byStoreStaff')}
                 count={store.staffCount ?? 0}

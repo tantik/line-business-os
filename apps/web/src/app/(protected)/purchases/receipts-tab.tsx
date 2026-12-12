@@ -39,7 +39,7 @@ import {
 import { displayItemName } from '@/lib/inventory/item-name-display';
 import { useInventoryNameTranslations } from '@/lib/inventory/item-name-context';
 import { describeReceiptWriteError } from './receipts-copy';
-import { formatMissingAmountCount, formatReceiptCount, tReceiptError, tReceipts } from './receipts-i18n';
+import { formatMissingAmountCount, formatReceiptCount, formatStoresTotalHint, tReceiptError, tReceipts } from './receipts-i18n';
 import { CATEGORY_LABEL_KEY, ReceiptSheet } from './receipt-sheet';
 
 type T = (key: Parameters<typeof tReceipts>[1]) => string;
@@ -133,9 +133,14 @@ export function ReceiptsTab({ lang, locationId, locationTimezone, staffNameById 
   const [notice, setNotice] = useState<string | null>(null);
   // DEBT-139 L4: 「この店舗 / 全店舗」, offered to a manager of two or more open stores
   const [scope, setScope] = useState<'store' | 'all'>('store');
+  // kept across loads, so the switch does not blink out while a month / store loads
+  const [allStoresAvailable, setAllStoresAvailable] = useState(false);
+  useEffect(() => {
+    if (data) setAllStoresAvailable(data.allStoresAvailable);
+  }, [data]);
 
   const scopeSwitch =
-    data?.allStoresAvailable || scope === 'all' ? (
+    allStoresAvailable || scope === 'all' ? (
       <SegmentedControl
         value={scope}
         onValueChange={(value) => setScope(value === 'all' ? 'all' : 'store')}
@@ -151,14 +156,16 @@ export function ReceiptsTab({ lang, locationId, locationTimezone, staffNameById 
     return (
       <div className="mt-3 flex flex-col gap-3">
         {scopeSwitch}
-        <AllStoresSpend t={t} lang={lang} />
+        {/* one month for both views: switching keeps the month being looked at */}
+        <AllStoresSpend t={t} lang={lang} month={month} onMonthChange={setMonth} />
       </div>
     );
   }
 
   if (failed) {
     return (
-      <div className="mt-3">
+      <div className="mt-3 flex flex-col gap-3">
+        {scopeSwitch}
         <InlineAlert
           tone="critical"
           action={
@@ -174,7 +181,8 @@ export function ReceiptsTab({ lang, locationId, locationTimezone, staffNameById 
   }
   if (!data) {
     return (
-      <div className="mt-3">
+      <div className="mt-3 flex flex-col gap-3">
+        {scopeSwitch}
         <SkeletonLines lines={4} label={t('loading')} />
       </div>
     );
@@ -358,8 +366,18 @@ function SpendSummaryCard({
  * photos, no per-person split); the data is kept with the month it was read
  * for, so a month switch shows loading, never the previous month.
  */
-function AllStoresSpend({ t, lang }: { t: T; lang: Lang }) {
-  const [month, setMonth] = useState<string | null>(null);
+function AllStoresSpend({
+  t,
+  lang,
+  month,
+  onMonthChange: setMonth,
+}: {
+  t: T;
+  lang: Lang;
+  /** Shared with the single-store view; `null` = the current month. */
+  month: string | null;
+  onMonthChange: (month: string) => void;
+}) {
   const [loaded, setLoaded] = useState<{ key: string; data: SpendAllStoresData } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -436,13 +454,17 @@ function AllStoresSpend({ t, lang }: { t: T; lang: Lang }) {
               {data.stores.map((store) => (
                 <li key={store.locationId} className="flex flex-col gap-0.5 border-b border-border py-1.5 text-sm last:border-b-0">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 truncate text-text-primary">{store.locationName}</span>
+                    <span className="min-w-0 truncate text-text-primary" title={store.locationName}>
+                      {store.locationName}
+                    </span>
                     <span className="shrink-0 tabular-nums text-text-primary">
                       {formatYen(store.totalJpy)} <span className="text-xs text-text-muted">· {formatReceiptCount(lang, store.receiptCount)}</span>
                     </span>
                   </div>
                   {store.missingAmountCount > 0 ? (
-                    <span className="self-end text-xs text-text-muted">{formatMissingAmountCount(lang, store.missingAmountCount)}</span>
+                    <span className="self-end">
+                      <StatusBadge tone="warning">{formatMissingAmountCount(lang, store.missingAmountCount)}</StatusBadge>
+                    </span>
                   ) : null}
                 </li>
               ))}
@@ -457,7 +479,7 @@ function AllStoresSpend({ t, lang }: { t: T; lang: Lang }) {
           ) : null}
         </div>
       </Card>
-      <MetadataText>{t('allStoresHint')}</MetadataText>
+      <MetadataText>{formatStoresTotalHint(lang, data.stores.length)}</MetadataText>
     </>
   );
 }
