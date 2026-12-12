@@ -57,3 +57,16 @@ test('acceptEmployeeInvitation (the existing-user banner path) never sets a pass
   const acceptFnBody = SOURCE.slice(acceptFnStart, acceptFnEnd);
   assert.ok(!/updateUser/.test(acceptFnBody), 'acceptEmployeeInvitation must not touch password/updateUser');
 });
+
+test('acceptEmployeeInvitation lands in the accepted cafe: cookie set only after a successful accept and a re-validated membership', () => {
+  const acceptFnBody = SOURCE.slice(
+    SOURCE.indexOf('export async function acceptEmployeeInvitation'),
+    SOURCE.indexOf('const MIN_PASSWORD_LENGTH'),
+  );
+  const successGuardIdx = acceptFnBody.indexOf("if (accepted.status !== 'success') return accepted;");
+  const contextIdx = acceptFnBody.indexOf('getActiveTenantContext({ tenantId: accepted.data.tenantId })');
+  const cookieIdx = acceptFnBody.indexOf('setActiveTenantCookie(context.data.activeTenant.tenantId)');
+  const landingIdx = acceptFnBody.indexOf('resolvePostLoginPath(supabase, context.data.activeTenant.tenantId)');
+  assert.ok(successGuardIdx >= 0 && contextIdx > successGuardIdx, 'membership re-check must follow a successful accept');
+  assert.ok(cookieIdx > contextIdx && landingIdx > cookieIdx, 'cookie, then role landing, only after the re-check');
+});
