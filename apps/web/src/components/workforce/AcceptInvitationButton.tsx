@@ -28,7 +28,7 @@ export function AcceptInvitationButton({ invitationId }: { invitationId: string 
     startTransition(async () => {
       const result = await acceptEmployeeInvitation(formData);
       if (result.status === 'success') {
-        router.refresh();
+        router.push(result.data.destination);
       } else {
         setError(describeError(result));
       }

@@ -1,7 +1,10 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { requireTenantContext } from '@/lib/tenant/context';
+import { DASHBOARD_PATH, resolvePostLoginPath } from '@/lib/auth/post-login-redirect';
+import { setActiveTenantCookie } from '@/lib/tenant/active-tenant-cookie.server';
+import { getActiveTenantContext, requireTenantContext } from '@/lib/tenant/context';
 import {
   acceptWorkforceEmployeeInvitation,
   inviteOrResendWorkforceEmployee,
@@ -86,14 +89,31 @@ export async function revokeEmployeeInvitation(formData: FormData): Promise<Work
  * in-app banner. No tenant context is required/possible yet: accepting is
  * exactly what establishes the caller's tenant membership.
  */
-export async function acceptEmployeeInvitation(formData: FormData): Promise<WorkforceWriteResult<{ tenantId: string; employeeId: string }>> {
+export async function acceptEmployeeInvitation(
+  formData: FormData,
+): Promise<WorkforceWriteResult<{ tenantId: string; employeeId: string; destination: string }>> {
   const invitationId = formData.get('invitationId');
   if (typeof invitationId !== 'string' || invitationId.length === 0) {
     return { status: 'unexpected_error', message: 'Invalid input.' };
   }
 
   const supabase = await createClient();
-  return acceptWorkforceEmployeeInvitation(supabase, invitationId);
+  const accepted = await acceptWorkforceEmployeeInvitation(supabase, invitationId);
+  if (accepted.status !== 'success') return accepted;
+
+  // Land in the cafe that was just joined, in the role's workspace (/manager
+  // for a store 店長, /staff for staff) -- not on the previously active
+  // tenant's page, where the person may have no access (L5 live check
+  // 2026-12-12). Same pattern as the Owner invitation (`landingFor`).
+  revalidatePath('/', 'layout');
+  let destination: string = DASHBOARD_PATH;
+  const context = await getActiveTenantContext({ tenantId: accepted.data.tenantId });
+  if (context.status === 'success') {
+    // Membership just re-validated (strict tenantId path) -> safe to make it the active tenant.
+    await setActiveTenantCookie(context.data.activeTenant.tenantId);
+    destination = await resolvePostLoginPath(supabase, context.data.activeTenant.tenantId);
+  }
+  return { status: 'success', data: { ...accepted.data, destination } };
 }
 
 const MIN_PASSWORD_LENGTH = 8;
