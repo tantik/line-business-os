@@ -110,6 +110,8 @@ const authCopy = {
     itemNotFoundBody: 'お探しの項目は存在しないか、表示する権限がありません。',
     moduleUnavailableTitle: 'この機能は利用できません',
     moduleUnavailableBody: 'この機能は現在の店舗では有効になっていません。店長にお問い合わせください。',
+    noLocationTitle: '利用できる店舗がありません',
+    noLocationBody: 'このアカウントで利用できる店舗がまだありません。オーナーまたは店長にお問い合わせください。',
   },
   en: {
     brandTagline: 'Your store, in one place',
@@ -210,6 +212,8 @@ const authCopy = {
     itemNotFoundBody: 'The item you are looking for does not exist or is not available to you.',
     moduleUnavailableTitle: 'Feature unavailable',
     moduleUnavailableBody: 'This feature is not enabled for your store. Please contact your manager.',
+    noLocationTitle: 'No store available',
+    noLocationBody: 'There is no store available to this account yet. Please contact the owner or your manager.',
   },
 };
 

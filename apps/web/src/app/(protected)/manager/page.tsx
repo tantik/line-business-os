@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { requireTenantContext } from '@/lib/tenant/context';
 import { toTenantSwitchOptions } from '@/lib/tenant/switch-options';
-import { SignOutButton } from '@/components/sign-out-button';
 import { createClient } from '@/lib/supabase/server';
 import { loadPageContext } from '@/lib/tenant/page-context';
 import { getActiveLocation } from '@/lib/tenant/active-location.server';
@@ -35,9 +33,8 @@ import {
   MissingConfigState,
   ModuleUnavailableState,
   NoTenantState,
-  UnauthorizedState,
-} from '@/components/states';
-import { backLink, card, mutedText, pageStyle } from '@/lib/ui/theme';
+  UnauthorizedState, NoLocationState } from '@/components/states';
+import { pageStyle } from '@/lib/ui/theme';
 import { ManagerDashboardClient } from './manager-dashboard-client';
 
 /**
@@ -128,24 +125,7 @@ export default async function WorkforceManagerPage({
       const activeLocation = await getActiveLocation(activeTenant.tenantId, activeTenant.locationId);
       if (activeLocation.status === 'unexpected_error') return <ErrorState />;
 
-      if (activeLocation.status === 'no_location') {
-        return (
-          <main style={pageStyle(1180)}>
-            <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
-              <div>
-                <h1 style={{ margin: 0 }}>Workforce manager</h1>
-                <Link href="/dashboard/workforce" style={{ ...backLink, marginTop: 12 }}>
-                  Back to Workforce
-                </Link>
-              </div>
-              <SignOutButton />
-            </header>
-            <section style={card}>
-              <p style={{ margin: 0, ...mutedText }}>No location is configured for this workspace yet.</p>
-            </section>
-          </main>
-        );
-      }
+      if (activeLocation.status === 'no_location') return <NoLocationState />;
       const { location, choices: locationChoices } = activeLocation.data;
 
       // Every permission check this page needs, in ONE `api.my_access` RPC

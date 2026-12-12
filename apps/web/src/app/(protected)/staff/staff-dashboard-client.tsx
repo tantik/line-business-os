@@ -731,6 +731,7 @@ function StaffDashboardBody({
         mediaUrlByRecipeId={recipeMediaUrlByRecipeId}
         canManage={recipeCanManage}
         allergensEnabled={allergensEnabled}
+        locationId={locationId}
         onChange={() => router.refresh()}
       />
 

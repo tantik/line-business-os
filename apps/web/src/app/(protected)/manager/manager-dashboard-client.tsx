@@ -1594,6 +1594,7 @@ function ManagerDashboardBody({
         mediaUrlByRecipeId={recipeMediaUrlByRecipeId}
         canManage={recipeCanManage}
         allergensEnabled={allergensEnabled}
+        locationId={locationId}
         onChange={() => router.refresh()}
       />
 
@@ -1870,6 +1871,7 @@ function ManagerDashboardBody({
         attendance={attendance ?? []}
         attendanceRange={attendanceRange}
         currentMonthPrefix={todayIso.slice(0, 7)}
+        locationId={locationId}
         lang={lang}
       />
 

@@ -9,7 +9,7 @@ import { tOperations } from './operations-i18n.js';
  */
 const LANGS = ['ja', 'en'] as const;
 const KEYS: Parameters<typeof tOperations>[1][] = [
-  'pageTitle', 'pageDescription', 'backToManager', 'signOut', 'unavailable', 'noLocation',
+  'pageTitle', 'pageDescription', 'backToManager', 'signOut', 'unavailable',
   'filterActive', 'filterRetired', 'addTemplateButton', 'noTemplatesYet', 'noRetiredTemplates',
   'templateScopeTenantWide', 'templateScopeLocation', 'templateActiveBadge', 'templateRetiredBadge',
   'newTemplateHeading', 'editTemplateHeading', 'formNameLabel', 'formCategoryLabel', 'formDescriptionLabel',

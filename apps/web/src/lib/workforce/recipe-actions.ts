@@ -3,7 +3,8 @@
 import { createClient } from '@/lib/supabase/server';
 import { requireTenantContext } from '@/lib/tenant/context';
 import { listTenantLocations } from '@/lib/tenant/locations';
-import { requireActiveLocation } from '@/lib/tenant/active-location.server';
+import { requireActiveLocation, requireLocationChoice } from '@/lib/tenant/active-location.server';
+import { parseUuid } from './validation';
 import {
   createRecipeMediaUrlMap,
   getRecipeCostSummary,
@@ -66,8 +67,23 @@ const RECIPE_PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as con
  * `upsert_workforce_recipe` (0060) always takes a concrete `p_location_id`,
  * tenant-wide recipes included (its own header: "p_location_id is always the
  * caller's own resolved location"). The RPC re-checks the permission there.
+ *
+ * DEBT-139 (g): when the hosting page sends its store (`locationId` in the
+ * form, the /manager Recipes popup), that store is used -- accepted only when
+ * it is one of the caller's store choices (`requireLocationChoice`) -- so a
+ * second tab switched to another store cannot redirect the save. Without it
+ * (standalone /recipes pages) the active store is used, as before.
  */
-async function resolveActiveLocationId(tenantId: string, defaultLocationId: string | null): Promise<WorkforceWriteResult<string>> {
+async function resolveActiveLocationId(
+  tenantId: string,
+  defaultLocationId: string | null,
+  pageLocationId: string | null,
+): Promise<WorkforceWriteResult<string>> {
+  if (pageLocationId) {
+    const choice = await requireLocationChoice(tenantId, defaultLocationId, pageLocationId);
+    if (choice.status !== 'success') return choice;
+    return { status: 'success', data: choice.data.locationId };
+  }
   const activeLocation = await requireActiveLocation(tenantId, defaultLocationId);
   if (activeLocation.status !== 'success') return activeLocation;
   return { status: 'success', data: activeLocation.data.location.locationId };
@@ -76,6 +92,9 @@ async function resolveActiveLocationId(tenantId: string, defaultLocationId: stri
 export async function upsertRecipe(formData: FormData): Promise<WorkforceWriteResult<{ recipeId: string }>> {
   const input = parseUpsertRecipeInput(formData);
   if (!input) return INVALID_INPUT_RESULT;
+  const rawLocationId = formData.get('locationId');
+  const pageLocationId = rawLocationId === null ? null : parseUuid(rawLocationId);
+  if (rawLocationId !== null && !pageLocationId) return INVALID_INPUT_RESULT;
 
   const photo = formData.get('photo');
   if (photo instanceof File && photo.size > 0 &&
@@ -89,7 +108,7 @@ export async function upsertRecipe(formData: FormData): Promise<WorkforceWriteRe
   const supabase = await createClient();
   const tenantId = tenantContext.data.activeTenant.tenantId;
 
-  const locationResult = await resolveActiveLocationId(tenantId, tenantContext.data.activeTenant.locationId);
+  const locationResult = await resolveActiveLocationId(tenantId, tenantContext.data.activeTenant.locationId, pageLocationId);
   if (locationResult.status !== 'success') return locationResult;
 
   // WP-6 (Cafe Manager UI/UX Parity mission): recipe photo. Ported from the

@@ -36,6 +36,8 @@ export interface RecipeFormProps {
   /** Signed URL for the recipe's current photo (WP-6), if any -- ignored when creating a new recipe. */
   mediaUrl?: string | null;
   lang: Lang;
+  /** The store the hosting page shows (DEBT-139 g); sent with the save so a second tab on another store cannot redirect it. Omitted on the standalone /recipes pages (the action then uses the active store). */
+  locationId?: string;
   onSuccess: () => void;
   onCancel: () => void;
 }
@@ -58,7 +60,7 @@ const NOTE_BODY_MAX = 4000;
  * new recipe is created uncategorized (`groupRecipesByCategory`'s existing
  * uncategorized bucket already handles this correctly).
  */
-export function RecipeForm({ detail, mediaUrl, lang, onSuccess, onCancel }: RecipeFormProps) {
+export function RecipeForm({ detail, mediaUrl, lang, locationId, onSuccess, onCancel }: RecipeFormProps) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const t = (key: Parameters<typeof tRecipes>[1]) => tRecipes(lang, key);
@@ -169,6 +171,8 @@ export function RecipeForm({ detail, mediaUrl, lang, onSuccess, onCancel }: Reci
           })),
       ),
     );
+
+    if (locationId) formData.set('locationId', locationId);
 
     startTransition(async () => {
       const result = await upsertRecipe(formData);

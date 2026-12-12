@@ -13,8 +13,7 @@ import {
   MissingConfigState,
   ModuleUnavailableState,
   NoTenantState,
-  UnauthorizedState,
-} from '@/components/states';
+  UnauthorizedState, NoLocationState } from '@/components/states';
 import { backLink, card, mutedText, pageStyle } from '@/lib/ui/theme';
 
 // Authenticated, session-dependent page: render per request, never prerender.
@@ -66,21 +65,7 @@ export default async function OperationsPage() {
       const activeLocation = await getActiveLocation(activeTenant.tenantId, activeTenant.locationId);
       const location = activeLocation.status === 'success' ? activeLocation.data.location : undefined;
 
-      if (!location) {
-        return (
-          <main style={pageStyle(720)}>
-            <header>
-              <h1 style={{ margin: 0 }}>Operations</h1>
-              <Link href="/manager" style={{ ...backLink, marginTop: 12 }}>
-                Back to Manager
-              </Link>
-            </header>
-            <section style={{ ...card, marginTop: 16 }}>
-              <p style={{ margin: 0, ...mutedText }}>No location is configured for this workspace yet.</p>
-            </section>
-          </main>
-        );
-      }
+      if (!location) return <NoLocationState />;
 
       // Same consolidation as `/purchases/page.tsx`: a Manager or Staff
       // visitor is sent into their own dashboard's Operations popup instead
