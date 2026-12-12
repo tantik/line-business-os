@@ -30,7 +30,6 @@ interface OperationsDict {
   backToManager: string;
   signOut: string;
   unavailable: string;
-  noLocation: string;
   filterActive: string;
   filterRetired: string;
   addTemplateButton: string;
@@ -228,7 +227,6 @@ const dictionary: Record<Lang, OperationsDict> = {
     backToManager: 'Back',
     signOut: 'Sign out',
     unavailable: 'Operations is temporarily unavailable.',
-    noLocation: 'No location is configured for this workspace yet.',
     filterActive: 'Active',
     filterRetired: 'Retired',
     addTemplateButton: '+ Add template',
@@ -426,7 +424,6 @@ const dictionary: Record<Lang, OperationsDict> = {
     backToManager: '戻る',
     signOut: 'ログアウト',
     unavailable: 'オペレーションは一時的に利用できません。',
-    noLocation: 'この店舗にはまだ拠点が設定されていません。',
     filterActive: '有効',
     filterRetired: '廃止済み',
     addTemplateButton: '+ テンプレートを追加',
