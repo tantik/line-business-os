@@ -105,6 +105,16 @@ export function findLocationChoice(choices: MyLocation[], locationId: string): M
   return choices.find((l) => l.locationId === locationId) ?? null;
 }
 
+/**
+ * DEBT-139 L4: the stores an 「全店舗」 (all stores) total may cover -- the
+ * active choices the caller manages (access `all` or `manage`), main store
+ * first. Staff-only stores never count. A UI / narrowing rule only: each
+ * per-store read re-checks its permission and RLS stays the boundary.
+ */
+export function totalStoreChoices(choices: MyLocation[]): MyLocation[] {
+  return choices.filter((l) => l.isActive && l.access !== 'staff').sort(compareLocationsByMainStore);
+}
+
 /** Choices -> the account-menu store switcher's options (it shows only with two or more). */
 export function toLocationSwitchOptions(choices: MyLocation[]): { locationId: string; locationName: string }[] {
   return choices.map(({ locationId, locationName }) => ({ locationId, locationName }));

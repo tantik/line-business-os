@@ -66,6 +66,13 @@ interface ReceiptsDict {
   summaryTitle: string;
   summaryByPerson: string;
   summaryByCategory: string;
+  /** DEBT-139 L4 「全店舗」 (all stores). */
+  scopeLabel: string;
+  scopeThisStore: string;
+  scopeAllStores: string;
+  allStoresSummaryTitle: string;
+  summaryByStore: string;
+  allStoresHint: string;
   settingsAction: string;
   settingsTitle: string;
   settingsSaveButton: string;
@@ -141,6 +148,12 @@ const dictionary: Record<Lang, ReceiptsDict> = {
     summaryTitle: 'Spend',
     summaryByPerson: 'By person',
     summaryByCategory: 'By category',
+    scopeLabel: 'Stores shown',
+    scopeThisStore: 'This store',
+    scopeAllStores: 'All stores',
+    allStoresSummaryTitle: 'Spend, all stores',
+    summaryByStore: 'By store',
+    allStoresHint: 'Totals only. To see or fix receipts, switch to that store.',
     settingsAction: 'Receipt settings',
     settingsTitle: 'Receipt settings',
     settingsSaveButton: 'Save',
@@ -235,6 +248,12 @@ const dictionary: Record<Lang, ReceiptsDict> = {
     summaryTitle: '支出',
     summaryByPerson: '担当者別',
     summaryByCategory: 'カテゴリ別',
+    scopeLabel: '表示する店舗',
+    scopeThisStore: 'この店舗',
+    scopeAllStores: '全店舗',
+    allStoresSummaryTitle: '全店舗の支出',
+    summaryByStore: '店舗別',
+    allStoresHint: '合計のみ表示しています。レシートの確認・修正は、その店舗に切り替えて行ってください。',
     settingsAction: 'レシートの設定',
     settingsTitle: 'レシートの設定',
     settingsSaveButton: '保存',

@@ -1470,7 +1470,7 @@ function ManagerDashboardBody({
                     markPopupTriggerClick('weekly-review');
                     setWeeklyReviewPopupOpen(true);
                   },
-                  onHover: () => prefetchWeeklyReview(DEFAULT_WEEK_OFFSET),
+                  onHover: () => prefetchWeeklyReview(locationId, DEFAULT_WEEK_OFFSET),
                 },
               ]
             : []),
@@ -1622,6 +1622,7 @@ function ManagerDashboardBody({
       />
 
       <WeeklyReviewManagerPopup
+        locationId={locationId}
         open={weeklyReviewPopupOpen}
         onClose={() => setWeeklyReviewPopupOpen(false)}
         onOpenShiftRequests={() => {

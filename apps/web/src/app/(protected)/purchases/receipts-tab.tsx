@@ -23,8 +23,10 @@ import type { Lang } from '@/lib/demo/cafe/i18n';
 import { formatYen } from '@/lib/demo/cafe/format';
 import {
   cancelSpendReceiptAction,
+  loadSpendAllStoresAction,
   loadSpendReceiptsAction,
   setSpendReceiptSettingsAction,
+  type SpendAllStoresData,
   type SpendReceiptsTabData,
 } from '@/lib/purchases/spend-receipt-actions';
 import {
@@ -129,6 +131,30 @@ export function ReceiptsTab({ lang, locationId, locationTimezone, staffNameById 
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // DEBT-139 L4: 「この店舗 / 全店舗」, offered to a manager of two or more open stores
+  const [scope, setScope] = useState<'store' | 'all'>('store');
+
+  const scopeSwitch =
+    data?.allStoresAvailable || scope === 'all' ? (
+      <SegmentedControl
+        value={scope}
+        onValueChange={(value) => setScope(value === 'all' ? 'all' : 'store')}
+        aria-label={t('scopeLabel')}
+        options={[
+          { value: 'store', label: t('scopeThisStore') },
+          { value: 'all', label: t('scopeAllStores') },
+        ]}
+      />
+    ) : null;
+
+  if (scope === 'all') {
+    return (
+      <div className="mt-3 flex flex-col gap-3">
+        {scopeSwitch}
+        <AllStoresSpend t={t} lang={lang} />
+      </div>
+    );
+  }
 
   if (failed) {
     return (
@@ -167,6 +193,7 @@ export function ReceiptsTab({ lang, locationId, locationTimezone, staffNameById 
 
   return (
     <div className="mt-3 flex flex-col gap-3">
+      {scopeSwitch}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           <IconButton size="lg" variant="ghost" aria-label={t('monthPrevAria')} icon={<span aria-hidden>‹</span>} onClick={() => changeMonth(-1)} />
@@ -322,6 +349,116 @@ function SpendSummaryCard({
         </div>
       ) : null}
     </Card>
+  );
+}
+
+/**
+ * DEBT-139 L4 「全店舗」: one month's spend over every store the manager
+ * manages -- total, by store, by category. Totals only (no receipt rows, no
+ * photos, no per-person split); the data is kept with the month it was read
+ * for, so a month switch shows loading, never the previous month.
+ */
+function AllStoresSpend({ t, lang }: { t: T; lang: Lang }) {
+  const [month, setMonth] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; data: SpendAllStoresData } | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const key = `${month ?? ''}|${reloadKey}`;
+
+  useEffect(() => {
+    let alive = true;
+    setFailedKey(null);
+    loadSpendAllStoresAction(month)
+      .then((result) => {
+        if (!alive) return;
+        if (result.status === 'success') setLoaded({ key, data: result.data });
+        else setFailedKey(key);
+      })
+      .catch(() => {
+        if (alive) setFailedKey(key);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [month, key]);
+
+  if (failedKey === key) {
+    return (
+      <InlineAlert
+        tone="critical"
+        action={
+          <Button variant="secondary" size="sm" onClick={() => setReloadKey((k) => k + 1)}>
+            {t('retryButton')}
+          </Button>
+        }
+      >
+        {t('loadFailed')}
+      </InlineAlert>
+    );
+  }
+  const data = loaded?.key === key ? loaded.data : null;
+  if (!data) return <SkeletonLines lines={4} label={t('loading')} />;
+
+  const summary = data.total;
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        <IconButton
+          size="lg"
+          variant="ghost"
+          aria-label={t('monthPrevAria')}
+          icon={<span aria-hidden>‹</span>}
+          onClick={() => setMonth(shiftMonth(data.month, -1))}
+        />
+        <h2 className="m-0 whitespace-nowrap text-center text-base font-semibold text-text-primary">{formatMonth(data.month, lang)}</h2>
+        <IconButton
+          size="lg"
+          variant="ghost"
+          aria-label={t('monthNextAria')}
+          icon={<span aria-hidden>›</span>}
+          disabled={data.month >= data.currentMonth}
+          onClick={() => setMonth(shiftMonth(data.month, 1))}
+        />
+      </div>
+      <Card>
+        <h3 className="m-0 text-sm font-semibold text-text-primary">{t('allStoresSummaryTitle')}</h3>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <strong className="text-2xl font-semibold text-text-primary">{formatYen(summary.totalJpy)}</strong>
+          <MetadataText>{formatReceiptCount(lang, summary.receiptCount)}</MetadataText>
+          {summary.missingAmountCount > 0 ? (
+            <StatusBadge tone="warning">{formatMissingAmountCount(lang, summary.missingAmountCount)}</StatusBadge>
+          ) : null}
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="m-0 text-xs font-medium text-text-muted">{t('summaryByStore')}</p>
+            <ul className="m-0 mt-1 list-none p-0">
+              {data.stores.map((store) => (
+                <li key={store.locationId} className="flex flex-col gap-0.5 border-b border-border py-1.5 text-sm last:border-b-0">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 truncate text-text-primary">{store.locationName}</span>
+                    <span className="shrink-0 tabular-nums text-text-primary">
+                      {formatYen(store.totalJpy)} <span className="text-xs text-text-muted">· {formatReceiptCount(lang, store.receiptCount)}</span>
+                    </span>
+                  </div>
+                  {store.missingAmountCount > 0 ? (
+                    <span className="self-end text-xs text-text-muted">{formatMissingAmountCount(lang, store.missingAmountCount)}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {summary.receiptCount > 0 ? (
+            <SummaryList
+              title={t('summaryByCategory')}
+              rows={summary.byCategory.map((c) => ({ key: c.category, label: t(CATEGORY_LABEL_KEY[c.category]), totalJpy: c.totalJpy, count: c.count }))}
+              lang={lang}
+            />
+          ) : null}
+        </div>
+      </Card>
+      <MetadataText>{t('allStoresHint')}</MetadataText>
+    </>
   );
 }
 

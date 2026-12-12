@@ -17,24 +17,31 @@ type WeeklyReviewResult = Awaited<ReturnType<typeof getWeeklyReviewAction>>;
  * immediately (`consume`), so this can never hand back a stale summary --
  * every real open either reuses an in-flight request from moments ago or
  * starts a brand new one, never a previously-resolved value sitting around.
+ *
+ * Keyed by store AND week (DEBT-139 g): a prefetch for one store is never
+ * handed to a popup showing another.
  */
-const inFlight = new Map<number, Promise<WeeklyReviewResult>>();
+const inFlight = new Map<string, Promise<WeeklyReviewResult>>();
 
-export function prefetchWeeklyReview(weekOffset: number): void {
-  if (inFlight.has(weekOffset)) return;
-  const promise = getWeeklyReviewAction(weekOffset);
-  inFlight.set(weekOffset, promise);
+const keyOf = (locationId: string, weekOffset: number) => `${locationId}|${weekOffset}`;
+
+export function prefetchWeeklyReview(locationId: string, weekOffset: number): void {
+  const key = keyOf(locationId, weekOffset);
+  if (inFlight.has(key)) return;
+  const promise = getWeeklyReviewAction(locationId, weekOffset);
+  inFlight.set(key, promise);
   promise.finally(() => {
     setTimeout(() => {
-      if (inFlight.get(weekOffset) === promise) inFlight.delete(weekOffset);
+      if (inFlight.get(key) === promise) inFlight.delete(key);
     }, 5000);
   });
 }
 
-/** Takes and removes a pending prefetch, if one is still in flight for this exact week offset -- a consumed entry is never reused by a later open. */
-export function consumeWeeklyReviewPrefetch(weekOffset: number): Promise<WeeklyReviewResult> | null {
-  const promise = inFlight.get(weekOffset);
+/** Takes and removes a pending prefetch, if one is still in flight for this exact store + week offset -- a consumed entry is never reused by a later open. */
+export function consumeWeeklyReviewPrefetch(locationId: string, weekOffset: number): Promise<WeeklyReviewResult> | null {
+  const key = keyOf(locationId, weekOffset);
+  const promise = inFlight.get(key);
   if (!promise) return null;
-  inFlight.delete(weekOffset);
+  inFlight.delete(key);
   return promise;
 }

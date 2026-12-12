@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { getWeeklyReviewSummary, mapWeeklyReviewSummary } from './weekly-review.js';
+import { getWeeklyReviewSummary, mapWeeklyReviewSummary, sumWeeklyReviewSummaries } from './weekly-review.js';
 
 const FULL = {
   weekStart: '2026-01-05',
@@ -29,6 +29,68 @@ const FULL = {
 
 test('mapWeeklyReviewSummary passes every 0136 attendance/threshold count through unchanged', () => {
   assert.deepEqual(mapWeeklyReviewSummary(FULL), FULL);
+});
+
+test('sumWeeklyReviewSummaries adds every count of two stores (DEBT-139 L4)', () => {
+  const storeB = {
+    ...FULL,
+    weekStart: '2026-01-06',
+    issues: {
+      newIssuesCount: 3,
+      newHandoversCount: 1,
+      unresolvedIssuesCount: 2,
+      unresolvedImportantIssuesCount: 1,
+      recurringCategories: [
+        { category: 'equipment', count: 2 },
+        { category: 'cleaning', count: 3 },
+      ],
+    },
+    purchasing: { shortageItemsCount: 4, pendingPurchasesCount: 2 },
+  };
+  const storeA = {
+    ...FULL,
+    issues: { ...FULL.issues, newIssuesCount: 2, recurringCategories: [{ category: 'equipment', count: 2 }] },
+  };
+  const total = sumWeeklyReviewSummaries([storeA, storeB]);
+  assert.ok(total);
+  assert.equal(total.weekStart, '2026-01-05');
+  assert.deepEqual(total.workforce, {
+    shiftAssignmentsCount: 14,
+    shiftExchangesCount: 2,
+    unresolvedShiftRequestsCount: 4,
+    attendanceCount: 12,
+    lateCount: 4,
+    lateMinutesTotal: 32,
+    noShowCount: 2,
+    unscheduledClockInsCount: 2,
+  });
+  assert.deepEqual(total.operations, {
+    completedCount: 8,
+    criticalMissedCount: 2,
+    openExceptionsCount: 6,
+    thresholdOutOfRangeCount: 4,
+    thresholdOutOfRangeOpenCount: 2,
+  });
+  assert.deepEqual(total.issues, {
+    newIssuesCount: 5,
+    newHandoversCount: 1,
+    unresolvedIssuesCount: 2,
+    unresolvedImportantIssuesCount: 1,
+    recurringCategories: [
+      { category: 'equipment', count: 4 },
+      { category: 'cleaning', count: 3 },
+    ],
+  });
+  assert.deepEqual(total.purchasing, { shortageItemsCount: 4, pendingPurchasesCount: 2 });
+});
+
+test('sumWeeklyReviewSummaries keeps a module-off section null and returns null for no stores', () => {
+  const total = sumWeeklyReviewSummaries([
+    { ...FULL, operations: null },
+    { ...FULL, operations: null },
+  ]);
+  assert.equal(total?.operations, null);
+  assert.equal(sumWeeklyReviewSummaries([]), null);
 });
 
 test('mapWeeklyReviewSummary keeps module-off sections null (not a zero-filled object)', () => {
