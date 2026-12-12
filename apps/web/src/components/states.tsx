@@ -114,3 +114,10 @@ export function NotFoundState() {
 export function ModuleUnavailableState() {
   return <StateShell title="moduleUnavailableTitle" body="moduleUnavailableBody" homeLink />;
 }
+
+export function NoLocationState() {
+  // DEBT-139 (h)/(j): no active store this caller relates to (none set up yet,
+  // or a member with neither a manager role nor an employee row) -- was an
+  // English-only page body under a JA UI. '/' never dead-ends.
+  return <StateShell title="noLocationTitle" body="noLocationBody" homeLink />;
+}

@@ -27,6 +27,8 @@ export interface StaffNameDetailPopupProps {
   attendanceRange: { fromDate: string; toDate: string };
   /** Current local month, `YYYY-MM` -- the default selection and the latest selectable month (QA4 F2: up to 12 months back). */
   currentMonthPrefix: string;
+  /** The store this page shows; months outside the load window are fetched for this store (DEBT-139 g), never the cookie's. */
+  locationId: string;
   lang: Lang;
 }
 
@@ -50,6 +52,7 @@ export function StaffNameDetailPopup({
   attendance,
   attendanceRange,
   currentMonthPrefix,
+  locationId,
   lang,
 }: StaffNameDetailPopupProps) {
   const t = (key: Parameters<typeof tManagerDashboard>[1]) => tManagerDashboard(lang, key);
@@ -78,7 +81,7 @@ export function StaffNameDetailPopup({
     if (existing && existing.status !== 'error') return;
     const month = monthPrefix;
     setMonthLoads((prev) => ({ ...prev, [month]: { status: 'loading' } }));
-    loadStaffMonthAttendance(staffId, month)
+    loadStaffMonthAttendance(staffId, month, locationId)
       .then((result) => {
         setMonthLoads((prev) => ({
           ...prev,
@@ -86,7 +89,7 @@ export function StaffNameDetailPopup({
         }));
       })
       .catch(() => setMonthLoads((prev) => ({ ...prev, [month]: { status: 'error' } })));
-  }, [open, staffId, monthPrefix, monthIsPreloaded, retryToken]);
+  }, [open, staffId, monthPrefix, monthIsPreloaded, retryToken, locationId]);
 
   const monthRows: WorkforceAttendance[] | null = monthIsPreloaded
     ? attendance

@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { requireTenantContext } from '@/lib/tenant/context';
-import { getActiveLocation } from '@/lib/tenant/active-location.server';
+import { requireLocationChoice } from '@/lib/tenant/active-location.server';
 import type { TenantAccessResult } from '@/lib/tenant/types';
 import { listAttendanceForManager, type WorkforceAttendance } from './attendance';
 import { isSelectableReportMonth, monthDateRange } from './attendance-month';
@@ -15,27 +15,31 @@ import { parseUuid } from './validation';
  * Staff monthly report popup when that month is outside the page-load window
  * (`managerAttendanceLoadRange`). Read-only, request-scoped anon client (RLS
  * `wf_attendance_manage` remains the real boundary). Authorized exactly like
- * the Manager page itself: tenant from the caller's membership, the ACTIVE
- * store (`getActiveLocation`, DEBT-139 L2), then `hasManagerAccess` (`workforce.staff.manage`)
- * before any attendance read. The month must be selectable (current month or
- * up to 12 months back, in the location's time zone).
+ * the Manager page itself: tenant from the caller's membership, the store
+ * the PAGE shows (`locationId` from the page, accepted only when it is one of
+ * the caller's store choices -- `requireLocationChoice`, DEBT-139 g: a second
+ * tab switched to another store must not answer for this one), then
+ * `hasManagerAccess` (`workforce.staff.manage`) at that store before any
+ * attendance read. The month must be selectable (current month or up to 12
+ * months back, in the location's time zone).
  */
 export async function loadStaffMonthAttendance(
   rawEmployeeId: string,
   rawMonthPrefix: string,
+  rawLocationId: string,
 ): Promise<TenantAccessResult<WorkforceAttendance[]>> {
   const employeeId = parseUuid(rawEmployeeId);
-  if (!employeeId || typeof rawMonthPrefix !== 'string') return { status: 'unexpected_error', message: 'Invalid input.' };
+  const locationId = parseUuid(rawLocationId);
+  if (!employeeId || !locationId || typeof rawMonthPrefix !== 'string') return { status: 'unexpected_error', message: 'Invalid input.' };
 
   const tenantContext = await requireTenantContext();
   if (tenantContext.status !== 'success') return tenantContext;
   const tenantId = tenantContext.data.activeTenant.tenantId;
 
   const supabase = await createClient();
-  const activeLocation = await getActiveLocation(tenantId, tenantContext.data.activeTenant.locationId);
-  if (activeLocation.status === 'unexpected_error') return activeLocation;
-  if (activeLocation.status !== 'success') return { status: 'unauthorized', message: 'No active location.' };
-  const { location } = activeLocation.data;
+  const locationChoice = await requireLocationChoice(tenantId, tenantContext.data.activeTenant.locationId, locationId);
+  if (locationChoice.status !== 'success') return locationChoice;
+  const location = locationChoice.data;
 
   const managerAccess = await hasManagerAccess(supabase, tenantId, location.locationId);
   if (!managerAccess) return { status: 'unauthorized', message: 'Manager access required.' };

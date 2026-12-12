@@ -21,8 +21,7 @@ import {
   MissingConfigState,
   ModuleUnavailableState,
   NoTenantState,
-  UnauthorizedState,
-} from '@/components/states';
+  UnauthorizedState, NoLocationState } from '@/components/states';
 import { backLink, card, mutedText, pageStyle } from '@/lib/ui/theme';
 import { InventoryDashboardClient } from './inventory-dashboard-client';
 
@@ -64,21 +63,7 @@ export default async function InventoryPage() {
       const activeLocation = await getActiveLocation(activeTenant.tenantId, activeTenant.locationId);
       const location = activeLocation.status === 'success' ? activeLocation.data.location : undefined;
 
-      if (!location) {
-        return (
-          <main style={pageStyle(880)}>
-            <header>
-              <h1 style={{ margin: 0 }}>Inventory</h1>
-              <Link href="/dashboard" style={{ ...backLink, marginTop: 12 }}>
-                Back to dashboard
-              </Link>
-            </header>
-            <section style={card}>
-              <p style={{ margin: 0, ...mutedText }}>No location is configured for this workspace yet.</p>
-            </section>
-          </main>
-        );
-      }
+      if (!location) return <NoLocationState />;
 
       // Manager-role visitors (same gate as `/manager` itself) are sent into
       // the Manager dashboard's Inventory popup (WP A5a) instead of this

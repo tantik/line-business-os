@@ -69,7 +69,7 @@ test('the manager-access gate runs after location resolution (workforce.staff.ma
 test('DEBT-139 L2: the page works on the ACTIVE store (getActiveLocation) and fails closed without one, never an arbitrary location', () => {
   const locationIndex = SOURCE.indexOf(ACTIVE_LOCATION_CALL);
   assert.ok(locationIndex !== -1, 'the store must come from getActiveLocation');
-  const noLocationIndex = SOURCE.indexOf("if (activeLocation.status === 'no_location') {");
+  const noLocationIndex = SOURCE.indexOf("if (activeLocation.status === 'no_location') return <NoLocationState />;");
   assert.ok(noLocationIndex > locationIndex && noLocationIndex < SOURCE.indexOf(ACCESS_CALL), 'no active store -> blocked state before any read');
   assert.ok(
     !SOURCE.includes('tenantLocations.find((l) => l.isActive) ?? tenantLocations[0]') && !SOURCE.includes('pageContext.locations'),

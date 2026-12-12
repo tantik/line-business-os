@@ -70,6 +70,8 @@ export interface RecipeDetailClientProps {
   embedded?: boolean;
   /** Live updates (0127): the standalone page subscribes to the tenant's :staff topic. */
   liveTenantId?: string;
+  /** The hosting page's store, passed to the edit form's save (DEBT-139 g; see `RecipeForm`). */
+  locationId?: string;
   /** Required when `embedded` is true; ignored otherwise. */
   onBack?: () => void;
   /**
@@ -165,6 +167,7 @@ export function RecipeDetailBody({
   allergensEnabled,
   embedded = false,
   liveTenantId,
+  locationId,
   onBack,
   onChange,
   initialEditing = false,
@@ -393,6 +396,7 @@ export function RecipeDetailBody({
             detail={{ recipe, ingredients, steps, notes }}
             mediaUrl={mediaUrl}
             lang={lang}
+            locationId={locationId}
             onSuccess={() => {
               setEditing(false);
               if (embedded) onChange?.();

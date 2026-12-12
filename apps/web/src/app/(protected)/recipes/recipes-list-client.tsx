@@ -54,6 +54,8 @@ export interface RecipesListClientProps {
   embedded?: boolean;
   /** Live updates (0127): the standalone page subscribes to the tenant's :staff topic. */
   liveTenantId?: string;
+  /** The hosting page's store, passed to the add form's save (DEBT-139 g; see `RecipeForm`). */
+  locationId?: string;
   /**
    * When provided, a row click (or its "Edit" button) calls this instead
    * of navigating to `/recipes/[id]` -- used both by an `embedded` popup
@@ -129,6 +131,7 @@ export function RecipesListBody({
   canManage,
   embedded = false,
   liveTenantId,
+  locationId,
   onSelectRecipe,
   onHoverRecipe,
   onChange,
@@ -270,6 +273,7 @@ export function RecipesListBody({
             <h2 style={{ margin: 0, fontSize: 15 }}>{t('newRecipeHeading')}</h2>
             <RecipeForm
               lang={lang}
+              locationId={locationId}
               onSuccess={() => {
                 setAdding(false);
                 if (embedded) onChange?.();
