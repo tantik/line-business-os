@@ -2,6 +2,8 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { requireTenantContext } from '@/lib/tenant/context';
+import { requireActiveLocation } from '@/lib/tenant/active-location.server';
+import { totalStoreChoices } from '@/lib/tenant/active-location';
 import type { TenantAccessResult } from '@/lib/tenant/types';
 import { optimizeImageForWeb } from '@/lib/media/optimize-image';
 import { getMyWorkforceStaffProfile } from '@/lib/workforce/staff-profile';
@@ -18,11 +20,13 @@ import {
   localDate,
   monthRange,
   setSpendReceiptSettings,
+  summarizeSpend,
   updateSpendReceipt,
   type ApiSpendReceiptRow,
   type SpendReceipt,
   type SpendReceiptSettings,
   type SpendReceiptWriteResult,
+  type SpendSummary,
 } from './spend-receipts';
 
 /**
@@ -60,6 +64,26 @@ export interface SpendReceiptsTabData {
   receipts: SpendReceipt[];
   photoUrlByReceiptId: Record<string, string>;
   candidates: ReceiptCandidate[];
+  /** DEBT-139 L4: a manager of two or more open stores -- the tab offers 「全店舗」. UI hint only; `loadSpendAllStoresAction` re-checks every store. */
+  allStoresAvailable: boolean;
+}
+
+export interface SpendStoreTotal {
+  locationId: string;
+  locationName: string;
+  totalJpy: number;
+  receiptCount: number;
+  missingAmountCount: number;
+}
+
+export interface SpendAllStoresData {
+  month: string;
+  /** Main store's local month now -- the 「›」 limit. */
+  currentMonth: string;
+  /** Over every store included; `byPerson` is left empty (names are per store). */
+  total: SpendSummary;
+  /** Main store first. */
+  stores: SpendStoreTotal[];
 }
 
 function isValidTimeZone(timeZone: string): boolean {
@@ -76,6 +100,23 @@ async function canManageReceipts(supabase: Awaited<ReturnType<typeof createClien
     .schema('api')
     .rpc('has_permission', { p_tenant_id: tenantId, p_permission: RECEIPT_MANAGE_PERMISSION, p_location_id: locationId });
   return !error && data === true;
+}
+
+/** Like `canManageReceipts`, but `null` when the check itself failed (all-stores totals must not drop a store on an error). */
+async function checkReceiptManagePermission(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  tenantId: string,
+  locationId: string,
+): Promise<boolean | null> {
+  try {
+    const { data, error } = await supabase
+      .schema('api')
+      .rpc('has_permission', { p_tenant_id: tenantId, p_permission: RECEIPT_MANAGE_PERMISSION, p_location_id: locationId });
+    if (error || typeof data !== 'boolean') return null;
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -101,7 +142,7 @@ export async function loadSpendReceiptsAction(
   const today = localDate(new Date(), timeZone);
   const month = monthRaw && monthRange(monthRaw) ? monthRaw : today.slice(0, 7);
 
-  const [canManage, settingsResult, receiptsResult, profileResult, todayLinksResult, historyResult] = await Promise.all([
+  const [canManage, settingsResult, receiptsResult, profileResult, todayLinksResult, historyResult, activeLocation] = await Promise.all([
     canManageReceipts(supabase, tenantId, locationId),
     getSpendReceiptSettings(supabase, tenantId, locationId),
     scope === 'tab' ? listSpendReceipts(supabase, tenantId, locationId, month) : Promise.resolve(null),
@@ -125,6 +166,8 @@ export async function loadSpendReceiptsAction(
       .gte('actioned_at', new Date(Date.now() - 36 * 3600 * 1000).toISOString())
       .order('actioned_at', { ascending: false })
       .limit(200),
+    // DEBT-139 L4: the stores a 「全店舗」 total may cover (the tab only; the prompt never offers it)
+    scope === 'tab' ? requireActiveLocation(tenantId, tenantContext.data.activeTenant.locationId) : Promise.resolve(null),
   ]);
 
   if (receiptsResult && receiptsResult.status !== 'success') return receiptsResult;
@@ -173,7 +216,62 @@ export async function loadSpendReceiptsAction(
       receipts,
       photoUrlByReceiptId: scope === 'tab' ? await createReceiptMediaUrlMap(supabase, receipts) : {},
       candidates,
+      allStoresAvailable:
+        canManage && activeLocation?.status === 'success' && totalStoreChoices(activeLocation.data.choices).length >= 2,
     },
+  };
+}
+
+/**
+ * DEBT-139 L4 「全店舗」: one month's spend over every open store the caller
+ * manages (`totalStoreChoices`) where they hold `purchases.receipt.manage`
+ * (stores without it are left out). Each store is read with the same
+ * per-store query as the tab (RLS is the boundary); any read failure fails
+ * the whole total. No photos, no receipt rows, no per-person split (names
+ * are per store) -- totals only.
+ */
+export async function loadSpendAllStoresAction(monthRaw: string | null): Promise<TenantAccessResult<SpendAllStoresData>> {
+  if (monthRaw !== null && (typeof monthRaw !== 'string' || !monthRange(monthRaw))) return INVALID_INPUT_RESULT;
+
+  const tenantContext = await requireTenantContext();
+  if (tenantContext.status !== 'success') return tenantContext;
+  const tenantId = tenantContext.data.activeTenant.tenantId;
+  const supabase = await createClient();
+
+  const active = await requireActiveLocation(tenantId, tenantContext.data.activeTenant.locationId);
+  if (active.status !== 'success') return active;
+  const candidates = totalStoreChoices(active.data.choices);
+  // three-way: a failed check fails the total (never a silently smaller sum); only a real "no" leaves a store out
+  const allowed = await Promise.all(candidates.map((l) => checkReceiptManagePermission(supabase, tenantId, l.locationId)));
+  if (allowed.some((a) => a === null)) return { status: 'unexpected_error', message: 'Unable to check access right now.' };
+  const stores = candidates.filter((_, i) => allowed[i] === true);
+  if (stores.length === 0) return { status: 'unauthorized', message: 'Not permitted to view receipts of all stores.' };
+
+  const mainZone = stores[0]?.timezone ?? '';
+  const mainTimeZone = isValidTimeZone(mainZone) ? mainZone : 'Asia/Tokyo';
+  const currentMonth = localDate(new Date(), mainTimeZone).slice(0, 7);
+  const month = monthRaw ?? currentMonth;
+
+  const lists = await Promise.all(stores.map((l) => listSpendReceipts(supabase, tenantId, l.locationId, month)));
+  const all: SpendReceipt[] = [];
+  const perStore: SpendStoreTotal[] = [];
+  for (const [i, store] of stores.entries()) {
+    const list = lists[i];
+    if (!list) return { status: 'unexpected_error', message: 'Missing store read.' };
+    if (list.status !== 'success') return list;
+    all.push(...list.data);
+    const summary = summarizeSpend(list.data);
+    perStore.push({
+      locationId: store.locationId,
+      locationName: store.locationName,
+      totalJpy: summary.totalJpy,
+      receiptCount: summary.receiptCount,
+      missingAmountCount: summary.missingAmountCount,
+    });
+  }
+  return {
+    status: 'success',
+    data: { month, currentMonth, total: { ...summarizeSpend(all), byPerson: [] }, stores: perStore },
   };
 }
 

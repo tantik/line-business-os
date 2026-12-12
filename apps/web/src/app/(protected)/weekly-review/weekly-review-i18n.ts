@@ -77,6 +77,18 @@ interface WeeklyReviewDict {
   sectionStillOpen: string;
   stillOpenNone: string;
 
+  /** DEBT-139 L4 「全店舗」 (all stores) view. */
+  scopeLabel: string;
+  scopeThisStore: string;
+  scopeAllStores: string;
+  allStoresNote: string;
+  allStoresNoteOne: string;
+  retry: string;
+  sectionByStore: string;
+  byStoreStaff: string;
+  byStoreStaffValue: string;
+  byStoreUnknown: string;
+
   categoryEquipment: string;
   categoryInventory: string;
   categoryCleaning: string;
@@ -157,6 +169,17 @@ const dictionary: Record<Lang, WeeklyReviewDict> = {
     sectionStillOpen: 'Still open',
     stillOpenNone: 'Nothing currently open.',
 
+    scopeLabel: 'Stores shown',
+    scopeThisStore: 'This store',
+    scopeAllStores: 'All stores',
+    allStoresNote: 'Totals of {count} stores. To act on an item, switch to that store.',
+    allStoresNoteOne: 'Total of 1 store. To act on an item, switch to that store.',
+    retry: 'Try again',
+    sectionByStore: 'By store',
+    byStoreStaff: 'Active staff',
+    byStoreStaffValue: '{count}',
+    byStoreUnknown: 'Unknown',
+
     categoryEquipment: 'Equipment',
     categoryInventory: 'Inventory',
     categoryCleaning: 'Cleaning',
@@ -234,6 +257,17 @@ const dictionary: Record<Lang, WeeklyReviewDict> = {
 
     sectionStillOpen: '未解決の項目',
     stillOpenNone: '現在、未解決の項目はありません。',
+
+    scopeLabel: '表示する店舗',
+    scopeThisStore: 'この店舗',
+    scopeAllStores: '全店舗',
+    allStoresNote: '{count}店舗の合計です。対応するときは、その店舗に切り替えてください。',
+    allStoresNoteOne: '1店舗の合計です。対応するときは、その店舗に切り替えてください。',
+    retry: '再読み込み',
+    sectionByStore: '店舗別',
+    byStoreStaff: '在籍スタッフ',
+    byStoreStaffValue: '{count}人',
+    byStoreUnknown: '不明',
 
     categoryEquipment: '設備',
     categoryInventory: '在庫',

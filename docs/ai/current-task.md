@@ -240,6 +240,7 @@ duplicated here.
   and separately gated.
 - **2026-11-03..19: DEBT-139 L1–L3c DONE** (#688, #693/#694, #696/#697, #699; 0150–0157 + function `platform-location` on Cloud DEV; L3 / L3c live-checked at 375 px on qa-4c-cafe-1). **Founder 2026-11-19: brand renamed to MIRAWII**; release order = free work first (L4 → L5 → rename in code → 4D + site → cabinet + Stripe test mode), then purchases (domain, trademark, Vercel Pro), domain move, production pack.
 - **2026-12-12 (after a pause, no new code since 11-19): release plan of record approved by the Founder** — Block 1 (L4 → L5 + DEBT-139 tails → pre-release debts → 4D demo) → Block 2 (rename to MIRAWII in code) → Block 3 (console MFA → `/owner` cabinet → Stripe test mode → sales site) → Block 4 (purchases, legal, production pack; Founder gates). ≈25 Lead days. Detail: `docs/ai/SESSION_HANDOFF_2026-12-12.md` §2.
+- **2026-12-12: DEBT-139 L4 built** (branch `feat/debt-139-l4-all-stores`, web only, no migration): 「この店舗 / 全店舗」 in the Weekly Review (totals + 「店舗別」 card with active staff per store) and in the receipts tab (month spend by store / category) for a manager of 2+ open stores; DEBT-139 (g) closed for the Weekly Review. Reviews: oruwa-reviewer (P2 partial-total on a failed permission check — fixed), oruwa-ux-i18n-reviewer (P2/P3 — fixed or recorded), oruwa-db-security-reviewer PASS. Next = live check on qa-4c-cafe-1 at 375 px, then L5.
 - Latest handoff: `docs/ai/SESSION_HANDOFF_2026-12-12.md`.
 
 Where everything else lives:

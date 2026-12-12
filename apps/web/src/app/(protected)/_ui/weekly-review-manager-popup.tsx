@@ -11,6 +11,8 @@ import { tWeeklyReview } from '../weekly-review/weekly-review-i18n';
 export interface WeeklyReviewManagerPopupProps extends WeeklyReviewDrillDownHandlers {
   open: boolean;
   onClose: () => void;
+  /** The store the page shows (DEBT-139 g). */
+  locationId: string;
 }
 
 /**
@@ -22,7 +24,7 @@ export interface WeeklyReviewManagerPopupProps extends WeeklyReviewDrillDownHand
  * on demand (Prev/Next week navigation) rather than receiving server
  * page-fetched props -- see `WeeklyReviewManagerBody`'s doc comment.
  */
-export function WeeklyReviewManagerPopup({ open, onClose, ...drillDown }: WeeklyReviewManagerPopupProps) {
+export function WeeklyReviewManagerPopup({ open, onClose, locationId, ...drillDown }: WeeklyReviewManagerPopupProps) {
   const { lang } = useLang();
   const t = (key: Parameters<typeof tWeeklyReview>[1]) => tWeeklyReview(lang, key);
   usePopupOpenTiming(open, 'weekly-review');
@@ -37,7 +39,7 @@ export function WeeklyReviewManagerPopup({ open, onClose, ...drillDown }: Weekly
       size="wide"
       closeLabel={t('backToManager')}
     >
-      <WeeklyReviewManagerBody t={t} lang={lang} open={open} {...drillDown} />
+      <WeeklyReviewManagerBody t={t} lang={lang} open={open} locationId={locationId} {...drillDown} />
 
       <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title={t('popupHelpTitle')} closeLabel={t('formCancel')} size="form">
         <div className="whitespace-pre-line">{t('popupHelpBody')}</div>

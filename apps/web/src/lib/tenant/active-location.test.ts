@@ -5,6 +5,7 @@ import {
   mapMyLocationRows,
   resolveActiveLocation,
   toLocationSwitchOptions,
+  totalStoreChoices,
   type MyLocation,
 } from './active-location.js';
 import {
@@ -37,6 +38,17 @@ test('mapMyLocationRows maps rows and drops an unknown access value', () => {
     { tenant_id: T, location_id: B, location_name: '駅前店', timezone: 'Asia/Tokyo', is_active: true, access: 'owner' },
   ];
   assert.deepEqual(mapMyLocationRows(rows), [loc(A, '本店', 'all')]);
+});
+
+test('totalStoreChoices: managed active stores only, main store first (DEBT-139 L4)', () => {
+  const stores = [
+    loc(B, '駅前店', 'manage', true, '2026-11-05T00:00:00Z'),
+    loc(C, 'Staff only', 'staff', true, '2026-01-01T00:00:00Z'),
+    loc(A, '本店', 'all', true, '2026-10-01T00:00:00Z'),
+    loc('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Archived', 'all', false, '2025-01-01T00:00:00Z'),
+  ];
+  assert.deepEqual(totalStoreChoices(stores).map((l) => l.locationId), [A, B]);
+  assert.deepEqual(totalStoreChoices([loc(C, 'S', 'staff')]), []);
 });
 
 test('no active location -> no_location (archived ones are never the working store)', () => {

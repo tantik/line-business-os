@@ -66,6 +66,12 @@ interface ReceiptsDict {
   summaryTitle: string;
   summaryByPerson: string;
   summaryByCategory: string;
+  /** DEBT-139 L4 「全店舗」 (all stores). */
+  scopeLabel: string;
+  scopeThisStore: string;
+  scopeAllStores: string;
+  allStoresSummaryTitle: string;
+  summaryByStore: string;
   settingsAction: string;
   settingsTitle: string;
   settingsSaveButton: string;
@@ -141,6 +147,11 @@ const dictionary: Record<Lang, ReceiptsDict> = {
     summaryTitle: 'Spend',
     summaryByPerson: 'By person',
     summaryByCategory: 'By category',
+    scopeLabel: 'Stores shown',
+    scopeThisStore: 'This store',
+    scopeAllStores: 'All stores',
+    allStoresSummaryTitle: 'Spend, all stores',
+    summaryByStore: 'By store',
     settingsAction: 'Receipt settings',
     settingsTitle: 'Receipt settings',
     settingsSaveButton: 'Save',
@@ -235,6 +246,11 @@ const dictionary: Record<Lang, ReceiptsDict> = {
     summaryTitle: '支出',
     summaryByPerson: '担当者別',
     summaryByCategory: 'カテゴリ別',
+    scopeLabel: '表示する店舗',
+    scopeThisStore: 'この店舗',
+    scopeAllStores: '全店舗',
+    allStoresSummaryTitle: '全店舗の支出',
+    summaryByStore: '店舗別',
     settingsAction: 'レシートの設定',
     settingsTitle: 'レシートの設定',
     settingsSaveButton: '保存',
@@ -290,4 +306,10 @@ export function formatReceiptCount(lang: Lang, count: number): string {
 /** 「金額未入力 3件」 / "3 without amount". */
 export function formatMissingAmountCount(lang: Lang, count: number): string {
   return lang === 'ja' ? `金額未入力 ${count}件` : `${count} without amount`;
+}
+
+/** DEBT-139 L4: 「2店舗の合計です。…」 / "Totals of 2 stores. …" under the 「全店舗」 spend. */
+export function formatStoresTotalHint(lang: Lang, count: number): string {
+  if (lang === 'ja') return `${count}店舗の合計です。レシートの確認・修正は、その店舗に切り替えて行ってください。`;
+  return `${count === 1 ? 'Total of 1 store' : `Totals of ${count} stores`}. To see or fix receipts, switch to that store.`;
 }

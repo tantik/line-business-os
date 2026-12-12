@@ -123,6 +123,79 @@ export function mapWeeklyReviewSummary(raw: ApiWeeklyReviewSummary): WeeklyRevie
   };
 }
 
+function sumSections<S extends object>(sections: Array<S | null>, keys: Array<keyof S>): S | null {
+  const present = sections.filter((s): s is S => s !== null);
+  if (present.length === 0) return null;
+  const out: Record<string, number> = {};
+  for (const key of keys) {
+    let total = 0;
+    for (const section of present) total += count(section[key]);
+    out[key as string] = total;
+  }
+  return out as unknown as S;
+}
+
+/**
+ * DEBT-139 L4 「全店舗」: the per-store summaries of ONE week added up. A
+ * section is `null` only when it is `null` in every store (modules are
+ * tenant-level, so in practice all or none). Recurring categories: the
+ * per-store lists (each already "2+ in that store") merged by category,
+ * counts added, largest first -- "recurring in a store", never a cross-store
+ * 1 + 1. `weekStart` / `weekEnd` are the first summary's (the main store).
+ */
+export function sumWeeklyReviewSummaries(summaries: WeeklyReviewSummary[]): WeeklyReviewSummary | null {
+  const first = summaries[0];
+  if (!first) return null;
+  const issuesSections = summaries.map((s) => s.issues);
+  const issuesTotal = sumSections(issuesSections, [
+    'newIssuesCount',
+    'newHandoversCount',
+    'unresolvedIssuesCount',
+    'unresolvedImportantIssuesCount',
+  ] as Array<keyof WeeklyReviewIssuesSection>);
+  let issues: WeeklyReviewIssuesSection | null = null;
+  if (issuesTotal) {
+    const byCategory = new Map<string, number>();
+    for (const section of issuesSections) {
+      for (const entry of section?.recurringCategories ?? []) {
+        byCategory.set(entry.category, (byCategory.get(entry.category) ?? 0) + count(entry.count));
+      }
+    }
+    issues = {
+      ...issuesTotal,
+      recurringCategories: [...byCategory.entries()]
+        .map(([category, n]) => ({ category, count: n }))
+        .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category)),
+    };
+  }
+  return {
+    weekStart: first.weekStart,
+    weekEnd: first.weekEnd,
+    workforce: sumSections(
+      summaries.map((s) => s.workforce),
+      [
+        'shiftAssignmentsCount',
+        'shiftExchangesCount',
+        'unresolvedShiftRequestsCount',
+        'attendanceCount',
+        'lateCount',
+        'lateMinutesTotal',
+        'noShowCount',
+        'unscheduledClockInsCount',
+      ],
+    ),
+    operations: sumSections(
+      summaries.map((s) => s.operations),
+      ['completedCount', 'criticalMissedCount', 'openExceptionsCount', 'thresholdOutOfRangeCount', 'thresholdOutOfRangeOpenCount'],
+    ),
+    issues,
+    purchasing: sumSections(
+      summaries.map((s) => s.purchasing),
+      ['shortageItemsCount', 'pendingPurchasesCount'],
+    ),
+  };
+}
+
 /**
  * Read the Weekly Review summary for one tenant+location+week. The caller
  * (a `'use server'` action, see `weekly-review-actions.ts`) is responsible
