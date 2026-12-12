@@ -44,6 +44,43 @@
 --    is that store's staff), so no current flow is refused. Cloud DEV check
 --    2026-12-12: no active employee without a home store.
 --
+--    Known, accepted refusals (strict on purpose):
+--      * an employee WITHOUT a home store (employees.location_id NULL) gets no
+--        new self-service rows and no shifts from a store Manager (NULL never
+--        equals a store); Cloud DEV has none, the web already needs a home
+--        store for clock-in, and a tenant-wide caller still can;
+--      * a store-B Manager approving a "from scratch" attendance correction
+--        for a person who has since moved to A is refused (the request goes
+--        back to pending, shift-requests.ts applyApprovedCorrection); an
+--        Owner / tenant-wide Manager can do it.
+--
+-- 1b. The same rule on UPDATE of the key columns (0158 DB review P2).
+--    Without it the insert guard is bypassed in two steps: a store-A Manager
+--    inserts a row for a store-A person (or an open slot), then UPDATEs
+--    employee_id to a store-B employee; a Staff member UPDATEs their own
+--    attendance location_id to another store (wf_attendance_self_update
+--    checks only "my row"). Trigger workforce.guard_employee_home_store,
+--    BEFORE UPDATE on workforce.shifts / attendance / shift_requests:
+--      * no-op unless employee_id, location_id or tenant_id changes, so time /
+--        status edits of past rows at the old store stay possible;
+--      * no-op without an end-user identity (service role / jobs);
+--      * tenant_id never changes (42501);
+--      * else the 1. rule: open slot (employee_id NULL), or tenant-wide
+--        permission (TG_ARGV[0]), or the employee's home store = new
+--        location_id (else 42501 employee_not_at_location).
+--    SECURITY INVOKER: the employee lookup runs under the caller's RLS,
+--    exactly like the policies (inside a definer RPC it runs as the owner and
+--    still applies the rule). submitWorkReport rewrites location_id to the
+--    home store on every save -- allowed. workforce.staff_messages already
+--    has guard_staff_message_update (key columns immutable).
+--
+-- 1c. Composite foreign keys (tenant_id, location_id) -> core.locations
+--    (tenant_id, id) on shifts / attendance / shift_requests (ADR 0002; 0009
+--    only had location_id -> locations(id), so a row could point at another
+--    client's store). staff_messages already has one. NO ACTION: the
+--    existing single-column keys keep their ON DELETE behaviour (a NULL
+--    location_id satisfies the composite key, MATCH SIMPLE).
+--
 -- 2. Monthly auto-schedule ignores cancelled preferences (DEBT-139 p).
 --    workforce.auto_schedule_load_inputs (0125) = the 0125 body, plus
 --    r.status <> 'cancelled' in the preferences list — the same rule the
@@ -51,6 +88,18 @@
 --    cancelled by a store move no longer competes with the live one of the
 --    same day (last-wins) when a person moves away and back within a month.
 --    Signature, grants and the api passthrough are unchanged.
+--
+-- Rollback (manual, forward-only project):
+--   drop policy wf_shifts_home_store_insert on workforce.shifts;
+--   drop policy wf_attendance_home_store_insert on workforce.attendance;
+--   drop policy wf_shift_requests_home_store_insert on workforce.shift_requests;
+--   drop policy wf_staff_messages_home_store_insert on workforce.staff_messages;
+--   drop trigger guard_employee_home_store on workforce.shifts / attendance / shift_requests;
+--   drop function workforce.guard_employee_home_store();
+--   alter table workforce.shifts drop constraint shifts_tenant_location_fkey;
+--   alter table workforce.attendance drop constraint attendance_tenant_location_fkey;
+--   alter table workforce.shift_requests drop constraint shift_requests_tenant_location_fkey;
+--   re-run the 0125 body of workforce.auto_schedule_load_inputs.
 -- ============================================================================
 
 -- 1. Home-store guard ---------------------------------------------------------
@@ -120,6 +169,70 @@ comment on policy wf_shift_requests_home_store_insert on workforce.shift_request
   '0158 (DEBT-139 o): a new request is at the employee''s home store unless the caller manages requests tenant-wide.';
 comment on policy wf_staff_messages_home_store_insert on workforce.staff_messages is
   '0158 (DEBT-139 o/d): a new staff message is at the employee''s home store unless the caller manages attendance tenant-wide.';
+
+-- 1b. Same rule on UPDATE of the key columns ---------------------------------
+
+create or replace function workforce.guard_employee_home_store()
+returns trigger
+language plpgsql
+set search_path = workforce, core, public
+as $$
+begin
+  if new.employee_id is not distinct from old.employee_id
+     and new.location_id is not distinct from old.location_id
+     and new.tenant_id is not distinct from old.tenant_id then
+    return new;
+  end if;
+  if core.current_user_id() is null then
+    return new;  -- service role / scheduled jobs: no end-user boundary to apply
+  end if;
+  if new.tenant_id is distinct from old.tenant_id then
+    raise exception 'tenant_change_not_allowed' using errcode = '42501';
+  end if;
+  if new.employee_id is null
+     or core.has_permission(new.tenant_id, tg_argv[0], null)
+     or exists (
+       select 1 from workforce.employees e
+        where e.id = new.employee_id
+          and e.tenant_id = new.tenant_id
+          and e.location_id = new.location_id
+     ) then
+    return new;
+  end if;
+  raise exception 'employee_not_at_location' using errcode = '42501';
+end $$;
+
+comment on function workforce.guard_employee_home_store() is
+  '0158 (DEBT-139 d/o): BEFORE UPDATE guard -- a changed employee_id / location_id must keep the row at the employee''s home store unless the caller holds TG_ARGV[0] tenant-wide; tenant_id never changes. No-op for time / status edits and without an end-user identity. SECURITY INVOKER (caller RLS on employees).';
+
+revoke all on function workforce.guard_employee_home_store() from public;
+
+drop trigger if exists guard_employee_home_store on workforce.shifts;
+create trigger guard_employee_home_store
+  before update on workforce.shifts
+  for each row execute function workforce.guard_employee_home_store('workforce.shift.write');
+
+drop trigger if exists guard_employee_home_store on workforce.attendance;
+create trigger guard_employee_home_store
+  before update on workforce.attendance
+  for each row execute function workforce.guard_employee_home_store('workforce.attendance.manage');
+
+drop trigger if exists guard_employee_home_store on workforce.shift_requests;
+create trigger guard_employee_home_store
+  before update on workforce.shift_requests
+  for each row execute function workforce.guard_employee_home_store('workforce.request.manage');
+
+-- 1c. Composite (tenant_id, location_id) foreign keys -------------------------
+
+alter table workforce.shifts
+  add constraint shifts_tenant_location_fkey
+  foreign key (tenant_id, location_id) references core.locations (tenant_id, id);
+alter table workforce.attendance
+  add constraint attendance_tenant_location_fkey
+  foreign key (tenant_id, location_id) references core.locations (tenant_id, id);
+alter table workforce.shift_requests
+  add constraint shift_requests_tenant_location_fkey
+  foreign key (tenant_id, location_id) references core.locations (tenant_id, id);
 
 -- 2. auto_schedule_load_inputs skips cancelled preferences --------------------
 

@@ -141,7 +141,7 @@ select is(has_function_privilege('service_role', 'api.auto_schedule_load_inputs(
 select cmp_ok((select count(*)::int from probe_views), '>=', 25, 'A: the probe covers every location-carrying api view (25+)');
 
 -- R: reads ---------------------------------------------------------------------------------------
-select isnt(pg_temp.view_hits('a9390000-0000-0000-0000-000000000001', 'a9310000-0000-0000-0000-000000000002'), '',
+select doesnt_match(pg_temp.view_hits('a9390000-0000-0000-0000-000000000001', 'a9310000-0000-0000-0000-000000000002'), '^(ERR|$)',
   'R: the Owner sees store-B rows through the api views (fixtures are live)');
 select is(pg_temp.view_hits('a9390000-0000-0000-0000-000000000004', 'a9310000-0000-0000-0000-000000000002'), '',
   'R: the store-A Manager sees NO store-B row through any api view');
@@ -213,7 +213,7 @@ select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
   insert into workforce.shift_requests (tenant_id, location_id, employee_id, kind, work_date, status)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000002', 'a9320000-0000-0000-0000-000000000005',
           'preference', current_date + 12, 'pending') returning 'ok' $q$),
-  '^ERR 42501', 'H: Staff cannot file a request at another store (o)');
+  '^ERR 42501 .*wf_shift_requests_home_store_insert', 'H: Staff cannot file a request at another store (o)');
 select is(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
   insert into workforce.shift_requests (tenant_id, location_id, employee_id, kind, work_date, status)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000005',
@@ -228,12 +228,12 @@ select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
   insert into api.workforce_shift_requests (tenant_id, location_id, employee_id, kind, work_date, status)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000002', 'a9320000-0000-0000-0000-000000000005',
           'preference', current_date + 14, 'pending') returning 'ok' $q$),
-  '^ERR 42501', 'H: ... and the api view refuses another store too');
+  '^ERR 42501 .*wf_shift_requests_home_store_insert', 'H: ... and the api view refuses another store too');
 select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
   insert into workforce.attendance (tenant_id, location_id, employee_id, work_date, clock_in)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000002', 'a9320000-0000-0000-0000-000000000005',
           current_date, now()) returning 'ok' $q$),
-  '^ERR 42501', 'H: Staff cannot clock in at another store');
+  '^ERR 42501 .*wf_attendance_home_store_insert', 'H: Staff cannot clock in at another store');
 select is(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
   insert into workforce.attendance (tenant_id, location_id, employee_id, work_date, clock_in)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000005',
@@ -243,7 +243,7 @@ select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
   insert into workforce.staff_messages (tenant_id, location_id, employee_id, sender_role, sender_user_id, body)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000002', 'a9320000-0000-0000-0000-000000000005',
           'staff', 'a9390000-0000-0000-0000-000000000005', 'hi') returning 'ok' $q$),
-  '^ERR 42501', 'H: Staff cannot send a message into another store''s inbox');
+  '^ERR 42501 .*wf_staff_messages_home_store_insert', 'H: Staff cannot send a message into another store''s inbox');
 select is(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
   insert into workforce.staff_messages (tenant_id, location_id, employee_id, sender_role, sender_user_id, body)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000005',
@@ -254,22 +254,22 @@ select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000004', $q$
   insert into workforce.shifts (tenant_id, location_id, employee_id, starts_at, ends_at, published)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000006',
           now() + interval '5 days', now() + interval '5 days' + interval '4 hours', false) returning 'ok' $q$),
-  '^ERR 42501', 'H: store-A Manager cannot put a store-B employee on a store-A shift (d)');
+  '^ERR 42501 .*wf_shifts_home_store_insert', 'H: store-A Manager cannot put a store-B employee on a store-A shift (d)');
 select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000004', $q$
   insert into workforce.attendance (tenant_id, location_id, employee_id, work_date, clock_in)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000006',
           current_date, now()) returning 'ok' $q$),
-  '^ERR 42501', 'H: ... nor create attendance for them');
+  '^ERR 42501 .*wf_attendance_home_store_insert', 'H: ... nor create attendance for them');
 select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000004', $q$
   insert into workforce.staff_messages (tenant_id, location_id, employee_id, sender_role, sender_user_id, body)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000006',
           'manager', 'a9390000-0000-0000-0000-000000000004', 'hi') returning 'ok' $q$),
-  '^ERR 42501', 'H: ... nor message them');
+  '^ERR 42501', 'H: ... nor message them (already refused before 0158 by wf_staff_messages_manage_insert; kept as a regression probe)');
 select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000004', $q$
   insert into workforce.shift_requests (tenant_id, location_id, employee_id, kind, work_date, status)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000006',
           'preference', current_date + 15, 'pending') returning 'ok' $q$),
-  '^ERR 42501', 'H: ... nor file a request for them');
+  '^ERR 42501 .*wf_shift_requests_home_store_insert', 'H: ... nor file a request for them');
 select is(pg_temp.as_user('a9390000-0000-0000-0000-000000000004', $q$
   insert into workforce.shifts (tenant_id, location_id, employee_id, starts_at, ends_at, published)
   values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000005',
@@ -311,6 +311,66 @@ select is(pg_temp.as_user('a9390000-0000-0000-0000-000000000006', $q$
                where employee_id = 'a9320000-0000-0000-0000-000000000005' and location_id = 'a9310000-0000-0000-0000-000000000002' returning 1)
   select (select count(*) from u1) || ',' || (select count(*) from u2) $q$),
   '1,1', 'H: a store-B Manager still corrects a past store-B shift / attendance of a person now at store A (UPDATE unguarded)');
+
+-- U: 0158 1b/1c — the same rule on UPDATE of the key columns (DB review P2: insert-then-update bypass)
+insert into core.tenants (id, slug, name, status) values
+  ('a9300000-0000-0000-0000-0000000000a2', 'pgtap-l5-other', 'pgTAP L5 other', 'active');
+insert into core.locations (id, tenant_id, name, timezone, is_active) values
+  ('a9310000-0000-0000-0000-000000000009', 'a9300000-0000-0000-0000-0000000000a2', 'Other client store', 'Asia/Tokyo', true);
+insert into workforce.shifts (id, tenant_id, location_id, employee_id, starts_at, ends_at, published) values
+  ('a9340000-0000-0000-0000-00000000000a', 'a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', null,
+   now() + interval '8 days', now() + interval '8 days' + interval '4 hours', false);
+insert into workforce.attendance (id, tenant_id, location_id, employee_id, work_date, clock_in) values
+  ('a93a0000-0000-0000-0000-000000000001', 'a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000005', current_date - 20, now() - interval '20 days');
+insert into workforce.shift_requests (id, tenant_id, location_id, employee_id, kind, work_date, status) values
+  ('a93b0000-0000-0000-0000-000000000001', 'a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000005', 'preference', current_date + 25, 'pending');
+select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000004', $q$
+  update workforce.shifts set employee_id = 'a9320000-0000-0000-0000-000000000006'
+   where id = 'a9340000-0000-0000-0000-00000000000a' returning 'ok' $q$),
+  '^ERR 42501 employee_not_at_location', 'U: store-A Manager cannot re-point an open slot to a store-B employee');
+select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000004', $q$
+  update workforce.attendance set employee_id = 'a9320000-0000-0000-0000-000000000006'
+   where id = 'a93a0000-0000-0000-0000-000000000001' returning 'ok' $q$),
+  '^ERR 42501 employee_not_at_location', 'U: ... nor re-point attendance to them');
+select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000004', $q$
+  update workforce.shift_requests set employee_id = 'a9320000-0000-0000-0000-000000000006'
+   where id = 'a93b0000-0000-0000-0000-000000000001' returning 'ok' $q$),
+  '^ERR 42501 employee_not_at_location', 'U: ... nor re-point a request to them');
+select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
+  update workforce.attendance set location_id = 'a9310000-0000-0000-0000-000000000002'
+   where id = 'a93a0000-0000-0000-0000-000000000001' returning 'ok' $q$),
+  '^ERR 42501 employee_not_at_location', 'U: Staff cannot move their own attendance to another store');
+select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
+  update api.workforce_attendance set location_id = 'a9310000-0000-0000-0000-000000000002'
+   where attendance_id = 'a93a0000-0000-0000-0000-000000000001' returning 'ok' $q$),
+  '^ERR 42501 employee_not_at_location', 'U: ... also not through the api view');
+select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
+  update workforce.attendance set location_id = 'a9310000-0000-0000-0000-000000000009'
+   where id = 'a93a0000-0000-0000-0000-000000000001' returning 'ok' $q$),
+  '^ERR (42501|23503)', 'U: ... nor to another client''s store');
+select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000001', $q$
+  update workforce.attendance set tenant_id = 'a9300000-0000-0000-0000-0000000000a2', location_id = 'a9310000-0000-0000-0000-000000000009'
+   where id = 'a93a0000-0000-0000-0000-000000000001' returning 'ok' $q$),
+  '^ERR (42501|23503)', 'U: even the Owner cannot move a row to another client');
+select throws_ok($$ update workforce.attendance set location_id = 'a9310000-0000-0000-0000-000000000009'
+                     where id = 'a93a0000-0000-0000-0000-000000000001' $$,
+  '23503', null, 'U: the composite (tenant_id, location_id) key refuses another client''s store even for the table owner');
+select is(pg_temp.as_user('a9390000-0000-0000-0000-000000000005', $q$
+  update workforce.attendance set location_id = 'a9310000-0000-0000-0000-000000000001', clock_out = clock_in + interval '3 hours'
+   where id = 'a93a0000-0000-0000-0000-000000000001' returning 'ok' $q$),
+  'ok', 'U: Staff saving a work report (location_id rewritten to the home store) still works');
+select is(pg_temp.as_user('a9390000-0000-0000-0000-000000000001', $q$
+  update workforce.shifts set employee_id = 'a9320000-0000-0000-0000-000000000006'
+   where id = 'a9340000-0000-0000-0000-00000000000a' returning 'ok' $q$),
+  'ok', 'U: the Owner may assign a store-B employee to a store-A slot (help shift)');
+-- an employee without a home store: strict (documented in 0158)
+insert into workforce.employees (id, tenant_id, location_id, name_encrypted, user_id, is_active) values
+  ('a9320000-0000-0000-0000-000000000007', 'a9300000-0000-0000-0000-0000000000a1', null, convert_to('NH', 'UTF8'), null, true);
+select matches(pg_temp.as_user('a9390000-0000-0000-0000-000000000004', $q$
+  insert into workforce.shifts (tenant_id, location_id, employee_id, starts_at, ends_at, published)
+  values ('a9300000-0000-0000-0000-0000000000a1', 'a9310000-0000-0000-0000-000000000001', 'a9320000-0000-0000-0000-000000000007',
+          now() + interval '9 days', now() + interval '9 days' + interval '4 hours', false) returning 'ok' $q$),
+  '^ERR 42501 .*wf_shifts_home_store_insert', 'U: a store Manager cannot schedule an employee without a home store');
 
 -- P: auto_schedule_load_inputs skips cancelled preferences --------------------------------------
 insert into workforce.shift_requests (tenant_id, location_id, employee_id, kind, work_date, status, is_unavailable) values
